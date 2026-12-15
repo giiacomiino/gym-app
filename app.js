@@ -344,7 +344,7 @@
       <a class="card link-card wide-link" href="#fases">${ico('mountain')}<b>Fases del programa</b><span class="muted small">Qué ejercicios hay en cada fase y cómo cambian: piernas de esquiador y torso</span></a>
       <div class="grid-2">
         <a class="card link-card" href="#ski">${ico('mountain')}<b>Ski readiness</b><span class="muted small">Capacidades y avance</span></a>
-        <a class="card link-card" href="#sabado">${ico('sun')}<b>Recovery Saturday</b><span class="muted small">Opciones suaves</span></a>
+        <a class="card link-card" href="#sabado">${ico('sun')}<b>Recuperación</b><span class="muted small">Opciones suaves en casa</span></a>
       </div>
       <a class="card profile-card" href="#ajustes">${ico('weight')}<span><b>${p.weight} kg · ${(p.height / 100).toFixed(2)} m</b><span class="muted small">Los pesos sugeridos se calculan con estos datos</span></span></a>
       <p class="disclaimer">No sustituye tu rehabilitación. Si la rodilla duele, se inflama o se siente inestable, detente y consulta con tu doctor.</p>`;
@@ -671,9 +671,9 @@
   }
   function renderSaturday() {
     const dow = PROG.parse(T).getDay();
-    let d = PROG.addDays(T, (6 - dow + 7) % 7);
-    if (!PROG.inProgram(d)) d = '2026-10-03';
-    view().innerHTML = `<header class="page-head"><p class="eyebrow">${dLong(d)}</p><h1 class="display">Recovery Saturday</h1><p class="muted">Bicicleta suave, caminata, full body ligero con KB, movilidad o ejercicios de fisio.</p></header>` + recoveryBody(d);
+    let d = PROG.addDays(T, (7 - dow) % 7);   // domingo (desde 15 dic; antes sábado)
+    if (!PROG.inProgram(d)) d = '2026-10-04';
+    view().innerHTML = `<header class="page-head"><p class="eyebrow">${dLong(d)}</p><h1 class="display">Recuperación</h1><p class="muted">Caminata, movilidad, bici suave o ejercicios de fisio. Opcional.</p></header>` + recoveryBody(d);
   }
 
   /* ---------- biblioteca ---------- */

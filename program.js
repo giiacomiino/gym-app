@@ -144,7 +144,9 @@
   };
   const ABC = ['A', 'B', 'C'];
   const ACC_TYPES = ['small', 'core', 'carry', 'stab', 'iso'];
-  const PLAN_DOW = { 1: 'A', 3: 'B', 5: 'C' }; // sugerencia para días futuros y para las gráficas del plan
+  // sugerencia para días futuros y gráficas. Su semana real (15 dic 2026): lunes y miércoles en la tarde,
+  // sábado 1–5 pm; jueves solo de respaldo; martes, viernes y domingo no puede.
+  const PLAN_DOW = { 1: 'A', 3: 'B', 6: 'C' };
   const MIGRATE = '2026-10-19'; // antes de esta fecha la rutina era de 5 días fijos
 
   /* ---------- Ruta de impacto: etapas con prueba para avanzar ---------- */
@@ -428,7 +430,7 @@
   const KINDS = {
     travel: ['Viaje de esquí', 'Evaluación final por traumatólogo/fisioterapeuta antes de esquiar'],
     rest: ['Descanso', 'Recuperación total. Dormir bien también es entrenar.'],
-    recovery: ['Recovery Saturday', 'Opcional · bici suave, caminata, movilidad o fisio'],
+    recovery: ['Recuperación', 'Opcional · caminata, movilidad o ejercicios de fisio (en casa)'],
     off: ['Día libre', '']
   };
   const tplCache = {};
@@ -471,7 +473,7 @@
     return s;
   }
   // el plan del calendario (A lunes, B miércoles, C viernes): para gráficas y la vista de fases
-  const planType = (date) => (date === END ? 'travel' : PLAN_DOW[parse(date).getDay()] || ({ 6: 'recovery', 0: 'rest' })[parse(date).getDay()] || 'off');
+  const planType = (date) => (date === END ? 'travel' : PLAN_DOW[parse(date).getDay()] || ({ 0: 'recovery' })[parse(date).getDay()] || 'off');
   const baseSession = (date) => templateSession(date, planType(date));
 
   /* ---------- Estado personal (lo pone app.js) ---------- */
@@ -515,7 +517,7 @@
       else if (d < t) map[d] = act === 'r' ? 'recovery' : 'off';
       else if (d === t) take(d, (wc[w] || 0) < 3 ? ABC[idx] : 'X');
       else if (PLAN_DOW[dow] && (wc[w] || 0) < 3) take(d, ABC[idx]);
-      else map[d] = dow === 6 ? 'recovery' : dow === 0 ? 'rest' : 'off';
+      else map[d] = dow === 0 ? 'recovery' : 'off';
     }
     return (SCHED = map);
   }
