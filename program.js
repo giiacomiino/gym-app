@@ -287,6 +287,9 @@
     if (a) { raw *= a.mult; if (a.cap) raw = Math.min(raw, a.cap); }
     let kg = roundLoad(raw, L[1]);
     if (a && a.floor && !DELOAD_WEEKS.includes(weekOf(date)) && weekOf(date) < 20) kg = Math.max(kg, a.floor);
+    // regreso tras días sin entrenar y/o ajuste que mandó JAX
+    const f = plain ? 1 : loadFactor(date);
+    if (f < 1 || f > 1) kg = roundLoad(kg * f, L[1]);
     return Object.assign(label(kg, L[1]), { adj: a ? a.kind : null });
   }
 
@@ -829,7 +832,37 @@
     ['Rotaciones torácicas en cuatro puntos', '6/lado'], ['Extensión de rodilla pasiva (talón sobre un soporte)', '2 min'], ['Respiración diafragmática boca arriba', '1 min']
   ];
 
+  /* ---------- Regreso tras días sin entrenar (15 dic 2026) ---------- */
+  // Si pasaron 14+ días sin entrenar, las cargas bajan y suben solas en las siguientes 3 sesiones:
+  // 14–20 días → 85 %, 21–27 → 80 %, 28+ → 75 %, y luego un tercio de lo que falta por sesión.
+  function reentry(date) {
+    const ws = Object.keys(ST.active || {}).filter((d) => ST.active[d] === 'w' && d < date).sort();
+    if (!ws.length) return null;
+    let ret = null, gap = 0;
+    for (let i = 1; i < ws.length; i++) { const g = diffDays(ws[i - 1], ws[i]); if (g >= 14) { ret = ws[i]; gap = g; } }
+    const g0 = diffDays(ws[ws.length - 1], date);
+    if (g0 >= 14) { ret = date; gap = g0; }
+    if (!ret) return null;
+    const n = ws.filter((d) => d >= ret).length;
+    if (n >= 3) return null;
+    const base = gap >= 28 ? 0.75 : gap >= 21 ? 0.8 : 0.85;
+    return { factor: +(base + ((1 - base) * n) / 3).toFixed(3), gap, n, since: ret };
+  }
+  // Ajustes de JAX (lo que manda el chat: carga y nota, con fecha límite)
+  let JAXA = {};
+  const jaxOn = (date) => JAXA && (!JAXA.hasta || date <= JAXA.hasta) && date >= nowDate();
+  function loadFactor(date) {
+    if (date < nowDate()) return 1;
+    const r = reentry(date);
+    let f = r ? r.factor : 1;
+    if (jaxOn(date) && typeof JAXA.carga === 'number') f *= JAXA.carga;
+    return f;
+  }
+  const jaxNote = (date) => (jaxOn(date) && JAXA.nota) || null;
+  function setJax(a) { JAXA = a || {}; VER++; pcache.clear(); }
+
   window.PROG = {
+    reentry, loadFactor, jaxNote, setJax,
     SURGERY, START, END, WEEK1, PHASES, DELOAD_WEEKS, TOTAL_WEEKS, LEVELS, MILESTONES, READINESS, RECOVERY, MOBILITY, IMPACT, TAPER_FROM, LOADS, HOME_EQ,
     session, baseSession, planSession, typeOf, weekDone, ABC, DEFAULT_MIN, allItems, loadFor, growth, nextUp, stepOf, homeOk, stageAt, gateDue, setState, restSecOf, topNum, gymOk,
     setProfile: (p) => { PROFILE = Object.assign({}, PROFILE, p); pcache.clear(); }, getProfile: () => PROFILE,

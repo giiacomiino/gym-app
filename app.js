@@ -11,7 +11,58 @@
   const blank = () => ({ checks: {}, done: {}, recovery: {}, profile: { weight: 76, height: 180 }, fb: {}, swaps: {}, gates: {}, days: {}, rounds: {}, log: {} });
   let ST;
   try { ST = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { ST = blank(); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (e) { /* sin almacenamiento: la app sigue funcionando */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (e) { /* sin almacenamiento: la app sigue funcionando */ } jaxSoon(); };
+
+  /* ================= conexión con JAX (15 dic 2026) ================= */
+  // Opcional: con un código de 6 dígitos de JAX (Configuración → App de iPhone → Ligar), la app le
+  // manda a JAX lo que haces y un resumen (qué toca hoy, etapa de impacto, días sin ir). JAX da
+  // seguimiento y puede mandar un ajuste (carga y una nota) que se aplica aquí. La llave vive solo
+  // en este celular.
+  const JAX_URL = localStorage.getItem('gymapp.jaxurl') || 'https://giacomo-jax.vercel.app';   // la otra solo para pruebas
+  const JKEY = 'gymapp.jax';
+  let JX; try { JX = JSON.parse(localStorage.getItem(JKEY) || '{}'); } catch (e) { JX = {}; }
+  const saveJX = () => { try { localStorage.setItem(JKEY, JSON.stringify(JX)); } catch (e) { /* nada */ } };
+  PROG.setJax(JX.ajustes || {});
+  let jaxTimer = null, jaxBusy = false;
+  function jaxSoon(ms) { if (!JX || !JX.llave) return; clearTimeout(jaxTimer); jaxTimer = setTimeout(jaxSync, ms == null ? 4000 : ms); }
+  async function jaxSync() {
+    if (!JX.llave || jaxBusy || !navigator.onLine) return;
+    jaxBusy = true;
+    try {
+      const r = await fetch(JAX_URL + '/api/gym/estado', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + JX.llave }, body: JSON.stringify({ resumen: resumenJax(), estado: ST }) });
+      if (r.status === 401) { JX = {}; saveJX(); PROG.setJax({}); render(); return; }
+      if (!r.ok) return;
+      const d = await r.json();
+      const antes = JSON.stringify(JX.ajustes || {});
+      JX.ajustes = d.ajustes || {}; JX.ultimo = Date.now(); saveJX();
+      if (JSON.stringify(JX.ajustes) !== antes) { PROG.setJax(JX.ajustes); render(); }
+    } catch (e) { /* sin internet: se manda la próxima vez */ } finally { jaxBusy = false; }
+  }
+  function resumenJax() {
+    const act = activeDays(), ws = Object.keys(act).filter((d) => act[d] === 'w' && d <= T).sort();
+    const ult = ws.length ? ws[ws.length - 1] : null;
+    const s = PROG.session(T), k = PROG.stageAt(T), st = PROG.IMPACT[k], nx = PROG.IMPACT[k + 1], due = PROG.gateDue(T);
+    const lunes = PROG.addDays(T, -((PROG.parse(T).getDay() + 6) % 7));
+    const semanas = [];
+    for (let i = 7; i >= 0; i--) { const d0 = PROG.addDays(lunes, -7 * i), d1 = PROG.addDays(d0, 6); semanas.push({ semana: d0, sesiones: ws.filter((d) => d >= d0 && d <= d1).length }); }
+    const ej = s && s.blocks ? PROG.allItems(s).slice(0, 16).map((it) => {
+      const ex = EX.BY[it.id], L = PROG.loadFor(it.id, T, it.type);
+      return { nombre: ex ? ex.es || ex.n : it.id, dosis: it.rx ? `${it.rx.s} × ${it.rx.r}` : '', peso: L ? L.label : undefined };
+    }) : [];
+    const ph = PROG.phaseOf(T);
+    return {
+      hoy: T, tipo_hoy: s ? s.type || s.kind : null, titulo_hoy: s ? s.title : null, minutos_hoy: s ? s.duration : null, ejercicios_hoy: ej,
+      ultimo_entreno: ult, dias_sin_ir: ult ? PROG.diffDays(ult, T) : null, regreso: PROG.reentry(T),
+      etapa_impacto: { n: k, nombre: st ? st.name : '', siguiente: nx ? nx.name : null, prueba_pendiente: due ? due.name : null },
+      semanas, fase: ph ? `Fase ${ph.n}` : null
+    };
+  }
+  async function jaxLink(codigo) {
+    const r = await fetch(JAX_URL + '/api/jax/dispositivos/ligar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo, nombre: 'App del gym' }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok || !d.llave) return d.error || 'Sin conexión';
+    JX = { llave: d.llave }; saveJX(); await jaxSync(); return null;
+  }
   PROG.setProfile(ST.profile);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -546,6 +597,10 @@
     html += `<div class="day-progress"><div class="bar"><i style="width:${Math.round((nDone / items.length) * 100)}%"></i></div><span class="small muted num">${nDone}/${items.length}</span></div>`;
     const pain = recentPain(date);
     if (pain) html += `<div class="banner banner-yellow"><span><b>Marcaste molestia el ${dShort(pain)}.</b> Revisa el semáforo: si sigue, hoy no subas pesos y consúltalo con tu fisio.</span></div>`;
+    const back = date === T ? PROG.reentry(date) : null;
+    if (back) html += `<div class="banner banner-yellow"><span><b>Regreso después de ${back.gap} días sin entrenar.</b> Hoy los pesos van al ${Math.round(back.factor * 100)} % y suben solos en tus próximas ${3 - back.n} sesiones. Si algo se siente pesado, márcalo.</span></div>`;
+    const jn = date === T ? PROG.jaxNote(date) : null;
+    if (jn) html += `<div class="banner"><span><b>JAX:</b> ${esc(jn)}</span></div>`;
     const due = date === T ? PROG.gateDue(date) : null;
     if (due) html += `<section class="card gate-card">${gateBox(due, true)}<a class="mini-link small" href="#impacto">Ver la ruta de impacto completa</a></section>`;
     if (s.kind === 'cardio') html += `<div class="banner"><span><b>Para aguantar el ritmo.</b> Intervalos primero (▶ marca los cambios) y luego base aeróbica a ritmo de conversación: podrías hablar en frases, no cantar. Cuenta aparte de tus 3 de fuerza. Si la rodilla molesta al día siguiente, baja la intensidad.</span></div>`;
@@ -775,6 +830,7 @@
 
   /* ---------- perfil ---------- */
   let confirmReset = false;
+  let jaxErr = null;
   function renderSettings() {
     const p = PROG.getProfile();
     const bmi = (p.weight / Math.pow(p.height / 100, 2)).toFixed(1);
@@ -783,6 +839,12 @@
         <div class="grid-2"><label class="field"><span>Peso (kg)</span><input id="pf-w" type="number" inputmode="decimal" min="40" max="150" step="0.5" value="${p.weight}" data-act="profile" data-f="weight"></label>
         <label class="field"><span>Estatura (cm)</span><input id="pf-h" type="number" inputmode="numeric" min="140" max="210" value="${p.height}" data-act="profile" data-f="height"></label></div>
         <p class="muted small">IMC ${bmi}</p></section>
+      <section class="card"><h2>JAX</h2>${JX.llave
+        ? `<p class="small">Conectada. JAX ve tus sesiones, molestias y pruebas de impacto, y puede ajustar tus cargas.${JX.ultimo ? ` Última vez: ${new Date(JX.ultimo).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+           <div class="grid-2"><button class="btn btn-ghost" data-act="jax-sync">Mandar ahora</button><button class="btn btn-ghost" data-act="jax-unlink">Desconectar</button></div>`
+        : `<p class="muted small">Para que JAX lleve el control: en JAX ve a Configuración → App de iPhone → Ligar, y escribe aquí el código de 6 dígitos.</p>
+           <div class="grid-2"><label class="field"><span>Código</span><input id="jx-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"></label><button class="btn btn-primary" data-act="jax-link" style="align-self:end;margin-bottom:12px">Conectar</button></div>
+           ${jaxErr ? `<p class="small" style="color:var(--bad, #c0392b)">${esc(jaxErr)}</p>` : ''}`}</section>
       <section class="card"><h2>Marcas</h2><p class="muted small">Tus marcas, respuestas (Fácil / Pesado…), cambios de ejercicio y pruebas de impacto se guardan solo en este celular. Borrar quita todo eso.</p>
         <button class="btn ${confirmReset ? 'btn-danger' : 'btn-ghost'} btn-block" data-act="reset">${confirmReset ? 'Toca otra vez para borrar todo' : 'Borrar todas las marcas'}</button></section>
       <section class="card"><h2>Seguridad</h2><p class="small">Esta app no sustituye tu rehabilitación médica ni diagnostica. Es ambiciosa con la fuerza y conservadora con la rodilla. Si sientes dolor significativo, inflamación o inestabilidad, detente y consulta con tu doctor. La decisión de volver a esquiar es de tus profesionales de salud.</p></section>`;
@@ -813,6 +875,7 @@
     if (document.visibilityState !== 'visible') return;
     const now = PROG.today();
     if (now !== T) { T = now; sync(); render(); }
+    if (JX.llave && (!JX.ultimo || Date.now() - JX.ultimo > 10 * 60 * 1000)) jaxSoon(500);
     if (TM && !wake) keepAwake(true);
   });
 
@@ -821,6 +884,14 @@
     const t = e.target.closest('[data-act]');
     if (!t) { if (e.target.id === 'scrim') closeSheet(); return; }
     const a = t.dataset.act, date = t.dataset.date;
+    if (a === 'jax-link') {
+      const c = ($('#jx-code') || {}).value || '';
+      t.disabled = true; t.textContent = 'Conectando…';
+      jaxLink(c.replace(/\D/g, '')).then((err) => { jaxErr = err; if (!err) toast('Conectada con JAX'); renderSettings(); });
+      return;
+    }
+    if (a === 'jax-unlink') { JX = {}; saveJX(); PROG.setJax({}); jaxErr = null; toast('Desconectada de JAX'); renderSettings(); return; }
+    if (a === 'jax-sync') { jaxSync().then(() => { toast('Mandado a JAX'); renderSettings(); }); return; }
     if (a === 'close') closeSheet();
     else if (a === 'ex') showExercise(t.dataset.id, date, t.dataset.code);
     else if (a === 'check') {
@@ -1014,5 +1085,6 @@
   function stopTimer() { if (TM) clearInterval(TM.iv); TM = null; $('#timer').hidden = true; keepAwake(false); }
 
   render();
+  jaxSoon(1500);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

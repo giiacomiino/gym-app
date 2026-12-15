@@ -11,7 +11,7 @@ App web personal (PWA) de entrenamiento de Giacomo para **terminar de rehabilita
 - **Link en producción:** https://giiacomiino.github.io/gym-app/
 - **Repo:** https://github.com/giiacomiino/gym-app (público, rama `main`, GitHub Pages desde `main` / root)
 - **Código local:** `~/acl-ski-prep` (remote `origin` → el repo de arriba)
-- **No tiene nada que ver con JAX** (`~/Giacomo AI/jax`). Giacomo pidió explícitamente no mezclarlos. No tocar JAX.
+- **Conectada a JAX desde el 15 dic 2026** (antes estaban separadas a propósito; Giacomo pidió que JAX lleve el control). Ver §5c. El programa sigue viviendo aquí; JAX solo lee y manda ajustes.
 
 ## 2. Perfil y contexto médico (fuente: Giacomo)
 
@@ -118,6 +118,13 @@ Pestañas inferiores: Inicio · Calendario · **Hoy** (botón central) · Ejerci
 - **Ruta de impacto:** `IMPACT` etapas 0 Preparar · 1 Primeros saltos (16 nov, o antes con luz verde: `early`) · 2 Correr (30 nov) · 3 Una pierna (28 dic) · 4 Esquí (18 ene) · Afinar (desde 1 feb, volumen a la mitad). `stageAt(date)`: hasta hoy avanza solo con prueba aprobada (`gates`); días futuros se planean por calendario. `IMP[etapa].pre` (después del calentamiento, mar/jue/vie) y `.post` (cardio del viernes: trote–caminata → trote 15–25 min → intervalos). Molestia en un ejercicio de impacto → su alternativa por 14 días. Reemplaza al viejo `DYN`.
 - **Timers (app.js):** segmentos con pitidos (Web Audio) en 3-2-1 y cambios, Wake Lock para que no se apague la pantalla. Botón "Vuelta n/N hecha" por bloque (arranca el descanso; en la última palomea el bloque). ▶ en ejercicios por tiempo (izquierda → cambio → derecha → descanso) e intervalos (`rx.iv = {on, off, n, onL, offL}`). En iPhone no suena con el interruptor de silencio ni con la pantalla bloqueada.
 - **30 ejercicios nuevos** (biblioteca = 144): casa (pause squat, split/búlgara/zancada/step-up/RDL a una pierna sin peso vía `fig: {from, drop}`, sissy asistida, nórdico asistido, lagartijas declinadas, pike, fondos en silla, remo bajo mesa, remo con toalla, Y-T-W, superman, curl con toalla) e impacto (A-skip, talones rápidos, pogos, cuerda, cuerda alternando, trote–caminata, trote, intervalos, saltos laterales, saltitos a una pierna, salto con freno, salto lateral a una pierna, ski hops, giros de 90°). Prop nuevo `rope` en figures.js.
+
+## 5c. Conexión con JAX y regreso tras días sin ir (15 dic 2026)
+- **Ligar:** Perfil → JAX → código de 6 dígitos (JAX → Configuración → App de iPhone → Ligar). `POST {JAX}/api/jax/dispositivos/ligar` → llave (Bearer) en `localStorage['gymapp.jax']` (`{llave, ultimo, ajustes}`). La llave solo vive en el celular (el repo es público: nunca meter llaves en código).
+- **Envío:** cada `save()` (4 s después) y al abrir (si pasaron 10 min) → `PUT {JAX}/api/gym/estado` con `{resumen: resumenJax(), estado: ST}`. El resumen lo calcula la app (qué toca hoy con pesos, último entreno, días sin ir, regreso, etapa de impacto y prueba pendiente, sesiones de las últimas 8 semanas). Responde `{ajustes}`.
+- **Ajustes de JAX** (`PROG.setJax`): `carga` (multiplicador 0.6–1.1), `nota` (banner "JAX: …" en Hoy), `hasta`. Los pone el chat de JAX con `ajustar_gym`.
+- **Regreso** (`PROG.reentry`): 14+ días sin entrenar → cargas al 85 % (21+ → 80 %, 28+ → 75 %) y suben un tercio por sesión hasta normal en la 3ª. Banner amarillo en Hoy. `loadFactor(fecha)` = regreso × ajuste de JAX, solo hoy y futuro.
+- Pruebas locales: `localStorage['gymapp.jaxurl'] = 'http://localhost:3001'` y servir en el puerto 8766 (JAX permite ese origen).
 
 ## 6. Pantallas (app.js)
 
