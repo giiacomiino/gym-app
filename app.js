@@ -34,9 +34,22 @@
       if (!r.ok) return;
       const d = await r.json();
       const antes = JSON.stringify(JX.ajustes || {});
-      JX.ajustes = d.ajustes || {}; JX.ultimo = Date.now(); saveJX();
+      const cuerpoAntes = JSON.stringify(JX.cuerpo || null);
+      JX.ajustes = d.ajustes || {}; JX.cuerpo = d.cuerpo || null; JX.ultimo = Date.now(); saveJX();
       if (JSON.stringify(JX.ajustes) !== antes) { PROG.setJax(JX.ajustes); render(); }
+      else if (JSON.stringify(JX.cuerpo || null) !== cuerpoAntes && location.hash.replace('#', '') in { '': 1, hoy: 1 }) render();
     } catch (e) { /* sin internet: se manda la próxima vez */ } finally { jaxBusy = false; }
+  }
+  // Garmin (vía JAX): cómo viene tu cuerpo hoy. Solo sugiere; las cargas no cambian solas.
+  function cuerpoCard() {
+    const c = JX && JX.cuerpo;
+    if (!c || !c.es_hoy) return '';
+    const dato = (v, u, base) => v == null ? '' : `<span><b class="num">${esc(String(v))}</b>${u}${base != null ? ` <span class="muted">(normal ${esc(String(base))})</span>` : ''}</span>`;
+    const datos = [dato(c.sueno_h, ' h sueño', c.sueno_base), c.hrv != null ? `<span>HRV <b class="num">${esc(String(c.hrv))}</b>${c.hrv_rango ? ` <span class="muted">(rango ${c.hrv_rango[0]}–${c.hrv_rango[1]})</span>` : ''}</span>` : '', c.fc_reposo != null ? `<span>Pulso reposo <b class="num">${c.fc_reposo}</b>${c.fc_base != null ? ` <span class="muted">(normal ${c.fc_base})</span>` : ''}</span>` : '', c.body_battery != null ? `<span>Body Battery <b class="num">${c.body_battery}</b></span>` : ''].filter(Boolean).join(' · ');
+    const consejo = c.nivel === 'cansado' ? `Vienes cansado (${esc(c.senales.join(', '))}). Si vas hoy, quédate 1 punto abajo del RPE y no subas pesos; si la rodilla avisa, mejor recuperación.`
+      : c.nivel === 'medio' ? `Ojo: ${esc(c.senales[0])}. Entrena normal, pero escucha cómo responde el cuerpo en el calentamiento.`
+      : 'Vienes bien recuperado: buen día para entrenar con todo lo que toca.';
+    return `<div class="banner ${c.nivel === 'bien' ? '' : 'banner-yellow'}"><span><b>Tu cuerpo hoy (Garmin).</b> ${consejo}<br><span class="small">${datos}</span></span></div>`;
   }
   function resumenJax() {
     const act = activeDays(), ws = Object.keys(act).filter((d) => act[d] === 'w' && d <= T).sort();
@@ -601,6 +614,7 @@
     if (back) html += `<div class="banner banner-yellow"><span><b>Regreso después de ${back.gap} días sin entrenar.</b> Hoy los pesos van al ${Math.round(back.factor * 100)} % y suben solos en tus próximas ${3 - back.n} sesiones. Si algo se siente pesado, márcalo.</span></div>`;
     const jn = date === T ? PROG.jaxNote(date) : null;
     if (jn) html += `<div class="banner"><span><b>JAX:</b> ${esc(jn)}</span></div>`;
+    if (date === T) html += cuerpoCard();
     const due = date === T ? PROG.gateDue(date) : null;
     if (due) html += `<section class="card gate-card">${gateBox(due, true)}<a class="mini-link small" href="#impacto">Ver la ruta de impacto completa</a></section>`;
     if (s.kind === 'cardio') html += `<div class="banner"><span><b>Para aguantar el ritmo.</b> Intervalos primero (▶ marca los cambios) y luego base aeróbica a ritmo de conversación: podrías hablar en frases, no cantar. Cuenta aparte de tus 3 de fuerza. Si la rodilla molesta al día siguiente, baja la intensidad.</span></div>`;
